@@ -9,6 +9,7 @@
 
 <script src="config.js"></script>
 <script src="session.js"></script>
+<script src="member-utils.js"></script>
 
 <style>
   body{background:#f4f7fa}
@@ -53,16 +54,20 @@
       <div class="row">
         <div class="col-md-4 mb-3">
           <label>Ayah</label>
+          <input id="searchAyah" class="form-control mb-2" list="memberOptions" placeholder="Cari nama ayah">
           <select id="selectAyah" class="form-control"></select>
         </div>
         <div class="col-md-4 mb-3">
           <label>Ibu</label>
+          <input id="searchIbu" class="form-control mb-2" list="memberOptions" placeholder="Cari nama ibu">
           <select id="selectIbu" class="form-control"></select>
         </div>
         <div class="col-md-4 mb-3">
           <label>Pasangan</label>
           <select id="selectSpouse" class="form-control"></select>
         </div>
+
+        <datalist id="memberOptions"></datalist>
       </div>
 
       <div class="mb-3">
@@ -99,6 +104,11 @@
 <script>
 (() => {
   const API_URL = window.API_URL;
+  const {
+    normalizeMembers,
+    findByName,
+    fillMemberSelect,
+  } = window.MemberUtils;
   const msg = document.getElementById("msg");
 
   const el = id => document.getElementById(id);
@@ -121,23 +131,49 @@
      LOAD MEMBER OPTIONS
   ========================= */
   async function loadMembers(){
-    const r = await fetch(`${API_URL}?mode=getData&ts=${Date.now()}`);
-    const j = await r.json();
-    if(j.status !== "success") return;
+    msg.textContent = "Memuat daftar anggota...";
+    try {
+      const r = await fetch(`${API_URL}?mode=getData&ts=${Date.now()}`);
+      const j = await r.json();
+      if(!r.ok || j.status !== "success") {
+        throw new Error(j.message || "Daftar anggota tidak dapat dimuat");
+      }
 
-    fillSelect(el("selectAyah"), j.data);
-    fillSelect(el("selectIbu"), j.data);
-    fillSelect(el("selectSpouse"), j.data);
+      const members = normalizeMembers(j);
+      fillMemberSelect(el("selectAyah"), members);
+      fillMemberSelect(el("selectIbu"), members);
+      fillMemberSelect(el("selectSpouse"), members, { emptyLabel: "(Belum menikah)" });
+
+      const options = el("memberOptions");
+      options.innerHTML = "";
+      members.forEach((member) => {
+        if (!member.name) return;
+        const option = document.createElement("option");
+        option.value = member.name;
+        options.appendChild(option);
+      });
+
+      msg.textContent = members.length
+        ? `${members.length} anggota tersedia untuk dipilih.`
+        : "Belum ada anggota yang dapat dipilih sebagai orang tua.";
+      window.familyMembers = members;
+    } catch (error) {
+      console.error("loadMembers", error);
+      msg.textContent = "Gagal memuat nama anggota: " + error.message;
+    }
   }
 
-  function fillSelect(selectEl, data){
-    selectEl.innerHTML = `<option value="">(Tidak ada)</option>`;
-    data.forEach(m=>{
-      selectEl.insertAdjacentHTML(
-        "beforeend",
-        `<option value="${m.id}">${m.name}</option>`
-      );
-    });
+  function resolveNameSearch(inputId, selectId) {
+    const input = el(inputId);
+    const select = el(selectId);
+    const member = findByName(window.familyMembers || [], input.value);
+    select.value = member ? member.id : "";
+    input.setCustomValidity(member || !input.value ? "" : "Nama tidak ditemukan dalam daftar anggota.");
+    return Boolean(member || !input.value);
+  }
+
+  function bindNameSearch(inputId, selectId) {
+    el(inputId).addEventListener("input", () => resolveNameSearch(inputId, selectId));
   }
 
   /* =========================
@@ -164,6 +200,9 @@
   ========================= */
   el("insertForm").addEventListener("submit", async e => {
     e.preventDefault();
+    resolveNameSearch("searchAyah", "selectAyah");
+    resolveNameSearch("searchIbu", "selectIbu");
+    if(!el("insertForm").reportValidity()) return;
     msg.textContent = "Mengirim...";
 
     let photoBase64 = "";
@@ -204,6 +243,8 @@
     }
   });
 
+  bindNameSearch("searchAyah", "selectAyah");
+  bindNameSearch("searchIbu", "selectIbu");
   loadMembers();
 })();
 </script>

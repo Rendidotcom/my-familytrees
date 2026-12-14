@@ -10,6 +10,7 @@
 
 <!-- Load session -->
 <script src="session.js"></script>
+<script src="member-utils.js"></script>
 
 <style>
 body {
@@ -136,7 +137,7 @@ function convertDriveURL(url) {
 
 function resolveName(userId) {
   if (!userId) return "—";
-  const f = allData.find(x => x.id === userId);
+  const f = MemberUtils.findById(allData, userId);
   return f ? f.name : "—";
 }
 
@@ -144,7 +145,7 @@ async function loadDetail() {
   try {
     const resAll = await fetch(`${API_URL}?mode=getData&nocache=${Date.now()}`);
     const jAll = await resAll.json();
-    allData = jAll.data || [];
+    allData = MemberUtils.normalizeMembers(jAll);
 
     const res = await fetch(`${API_URL}?mode=getOne&id=${id}`);
     const j = await res.json();

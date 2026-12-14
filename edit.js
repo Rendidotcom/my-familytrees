@@ -4,6 +4,12 @@
 (function () {
   const API_URL = window.API_URL;
   const {
+    normalizeId,
+    normalizeMembers,
+    findById,
+    fillMemberSelect,
+  } = window.MemberUtils;
+  const {
     getSession,
     validateToken,
     clearSession,
@@ -77,20 +83,8 @@
   async function fetchMembers() {
     const r = await fetch(`${API_URL}?mode=getData&ts=${Date.now()}`);
     const j = await r.json();
-    if (j.status !== "success") throw new Error(j.message);
-    return j.data;
-  }
-
-  function fillSelect(select, data, selfId) {
-    select.innerHTML = `<option value="">(Tidak ada)</option>`;
-    data.forEach((m) => {
-      if (m.id !== selfId) {
-        select.insertAdjacentHTML(
-          "beforeend",
-          `<option value="${m.id}">${m.name}</option>`
-        );
-      }
-    });
+    if (!r.ok || j.status !== "success") throw new Error(j.message || "Gagal memuat anggota");
+    return normalizeMembers(j);
   }
 
   async function loadMember() {
@@ -100,19 +94,19 @@
     msg.textContent = "Memuat data...";
 
     const members = await fetchMembers();
-    const target = members.find((m) => m.id === id);
+    const target = findById(members, id);
     if (!target) return (msg.textContent = "Data tidak ditemukan");
 
-    idEl.value = target.id;
+    idEl.value = normalizeId(target.id ?? target.ID ?? target.Id);
     nameEl.value = target.name || "";
     birthOrderEl.value = target.orderChild || "";
     statusEl.value = target.status || "";
     notesEl.value = target.notes || "";
     domisiliEl.value = target.domisili || "";
 
-    fillSelect(fatherEl, members, id);
-    fillSelect(motherEl, members, id);
-    fillSelect(spouseEl, members, id);
+    fillMemberSelect(fatherEl, members, { selfId: id });
+    fillMemberSelect(motherEl, members, { selfId: id });
+    fillMemberSelect(spouseEl, members, { selfId: id, emptyLabel: "(Belum menikah)" });
 
     fatherEl.value = target.parentIdAyah || "";
     motherEl.value = target.parentIdIbu || "";
